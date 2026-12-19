@@ -824,18 +824,22 @@ func (s *OpenVpnService) buildServerConfig(inbound *model.Inbound, settings *ope
 		mssfix = ovpnMaxMssfix
 	}
 	b.WriteString(fmt.Sprintf("mssfix %d\n", mssfix))
-	// Throughput tuning: large socket buffers, deep tun queue, and (UDP)
-	// fast-io so the daemon does not block on writes. Pushed to clients too.
-	b.WriteString("sndbuf 8388608\n")
-	b.WriteString("rcvbuf 8388608\n")
+	// Throughput tuning. UDP: large socket buffers pushed to clients and
+	// fast-io so the daemon does not block on writes. TCP: modest buffers
+	// and nothing pushed; 8 MB buffers pushed to TCP clients caused
+	// disconnect/reconnect churn under load on the live server (debugged
+	// 2026-12-20), so TCP stays conservative.
 	b.WriteString("txqueuelen 10000\n")
-	b.WriteString("push \"sndbuf 8388608\"\n")
-	b.WriteString("push \"rcvbuf 8388608\"\n")
 	if proto == "udp" {
+		b.WriteString("sndbuf 8388608\n")
+		b.WriteString("rcvbuf 8388608\n")
+		b.WriteString("push \"sndbuf 8388608\"\n")
+		b.WriteString("push \"rcvbuf 8388608\"\n")
 		b.WriteString("fast-io\n")
 	} else {
+		b.WriteString("sndbuf 1048576\n")
+		b.WriteString("rcvbuf 1048576\n")
 		b.WriteString("tcp-nodelay\n")
-		b.WriteString("push \"tcp-nodelay\"\n")
 	}
 	caPath, certPath, keyPath, tcPath := s.certPaths(inbound, settings)
 	b.WriteString(fmt.Sprintf("ca %s\n", caPath))
