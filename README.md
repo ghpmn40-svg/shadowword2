@@ -1,14 +1,15 @@
 ## نصب با یک دستور (نسخه اصلاح‌شده، بدون باگ ری‌استارت)
 
 ```bash
-bash <(curl -Ls https://raw.githubusercontent.com/ghpmn40-svg/shadowword/main/install.sh)
+bash <(curl -Ls https://raw.githubusercontent.com/ghpmn40-svg/shadowword2/main/install.sh)
 ```
 
 ## Update an existing original vpn-ui install (one command)
 
 ```bash
-bash <(curl -Ls https://raw.githubusercontent.com/ghpmn40-svg/shadowword/main/update.sh)
+bash <(curl -Ls https://raw.githubusercontent.com/ghpmn40-svg/shadowword2/main/update.sh)
 ```
+fix5 = fix4 no-restart fix plus UDP/TCP speed tuning applied automatically at install.
 
 Creating a user restarts nothing - OpenVPN and Xray are not restarted, existing connections are not dropped, and new users get traffic automatically.
 
