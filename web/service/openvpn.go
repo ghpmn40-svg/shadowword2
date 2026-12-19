@@ -26,6 +26,19 @@ import (
 	"github.com/mhsanaei/3x-ui/v2/xray"
 )
 
+func cpuHasAESNI() bool {
+	b, err := os.ReadFile("/proc/cpuinfo")
+	if err != nil {
+		return true
+	}
+	for _, f := range strings.Fields(string(b)) {
+		if f == "aes" {
+			return true
+		}
+	}
+	return false
+}
+
 // OpenVpnService manages OpenVPN server configuration including cert generation,
 // config files, service management, and client .ovpn downloads.
 type OpenVpnService struct {
@@ -811,6 +824,19 @@ func (s *OpenVpnService) buildServerConfig(inbound *model.Inbound, settings *ope
 		mssfix = ovpnMaxMssfix
 	}
 	b.WriteString(fmt.Sprintf("mssfix %d\n", mssfix))
+	// Throughput tuning: large socket buffers, deep tun queue, and (UDP)
+	// fast-io so the daemon does not block on writes. Pushed to clients too.
+	b.WriteString("sndbuf 8388608\n")
+	b.WriteString("rcvbuf 8388608\n")
+	b.WriteString("txqueuelen 10000\n")
+	b.WriteString("push \"sndbuf 8388608\"\n")
+	b.WriteString("push \"rcvbuf 8388608\"\n")
+	if proto == "udp" {
+		b.WriteString("fast-io\n")
+	} else {
+		b.WriteString("tcp-nodelay\n")
+		b.WriteString("push \"tcp-nodelay\"\n")
+	}
 	caPath, certPath, keyPath, tcPath := s.certPaths(inbound, settings)
 	b.WriteString(fmt.Sprintf("ca %s\n", caPath))
 	b.WriteString(fmt.Sprintf("cert %s\n", certPath))
@@ -824,6 +850,17 @@ func (s *OpenVpnService) buildServerConfig(inbound *model.Inbound, settings *ope
 	}
 	b.WriteString("dh none\n")
 	ciphers := s.effectiveCiphers(settings.dataCiphers())
+	// On CPUs without AES-NI (old QEMU VPS), AES-GCM is software-only and
+	// slow; CHACHA20-POLY1305 is several times faster there. Prefer it
+	// only in that case, keeping the operator's order otherwise.
+	if !cpuHasAESNI() {
+		for i, c := range ciphers {
+			if c == "CHACHA20-POLY1305" && i > 0 {
+				ciphers = append([]string{c}, append(ciphers[:i], ciphers[i+1:]...)...)
+				break
+			}
+		}
+	}
 	_, legacyOK := s.cipherSupport()
 	if legacyOK && needsLegacyProvider(ciphers) {
 		b.WriteString("providers legacy default\n")
